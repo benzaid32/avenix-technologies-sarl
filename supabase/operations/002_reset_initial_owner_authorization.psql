@@ -1,0 +1,62 @@
+-- Audited recovery for an unactivated initial-owner authorization only.
+-- Supply a fresh request UUID and one fixed reason privately:
+--   operator_recovery | delivery_recovery
+-- This command cannot reset an activated owner or an existing owner membership.
+
+\set ON_ERROR_STOP on
+
+\if :{?reset_reason}
+\else
+  \echo 'reset_reason is required'
+  select 1 / 0 as operation_aborted;
+\endif
+
+\if :{?request_id}
+\else
+  \echo 'request_id is required'
+  select 1 / 0 as operation_aborted;
+\endif
+
+begin;
+
+select app_private.reset_initial_owner_authorization(
+  :'reset_reason',
+  :'request_id'::uuid
+) as capability_status
+\gset owner_reset_
+
+\unset owner_reset_verified_status
+
+select capability.capability_status as verified_status
+from app_private.initial_owner_capabilities as capability
+where capability.capability_status = 'dormant'
+  and capability.authorized_at is null
+  and capability.authorization_expires_at is null
+  and capability.authorized_email_fingerprint is null
+  and capability.invitation_id is null
+  and capability.authorization_request_id is null
+  and capability.activated_user_id is null
+  and capability.activated_at is null
+  and exists (
+    select 1
+    from app_private.audit_events as event
+    where event.request_id = :'request_id'::uuid
+      and event.action = 'membership.owner.authorization.reset'
+      and event.outcome = 'succeeded'
+      and event.reason_code in (
+        'bootstrap.operator_recovery',
+        'bootstrap.delivery_recovery'
+      )
+  )
+\gset owner_reset_
+
+\if :{?owner_reset_verified_status}
+\else
+  \echo 'Initial-owner recovery postcondition failed; rolling back.'
+  rollback;
+  select 1 / 0 as operation_aborted;
+\endif
+
+commit;
+
+select :'owner_reset_verified_status'::text as capability_status;

@@ -1,0 +1,71 @@
+-- Explicit short-lived operator action after migrations 001-002 and access
+-- verification pass. Migration application itself opens no authorization.
+-- Run with psql variables supplied privately; never commit or paste the values.
+-- Example invocation shape (values intentionally omitted):
+--   psql ... -v owner_email=... -v request_id=... -f this-file
+
+\set ON_ERROR_STOP on
+
+\if :{?owner_email}
+\else
+  \echo 'owner_email is required'
+  select 1 / 0 as operation_aborted;
+\endif
+
+\if :{?request_id}
+\else
+  \echo 'request_id is required'
+  select 1 / 0 as operation_aborted;
+\endif
+
+begin;
+
+select
+  owner_authorization.invitation_id,
+  owner_authorization.invitation_status,
+  owner_authorization.invitation_expires_at
+from app_private.authorize_initial_owner(
+  :'owner_email',
+  :'request_id'::uuid
+) as owner_authorization
+\gset owner_access_
+
+\unset owner_postcondition_verified_invitation_id
+
+select invitation.id as verified_invitation_id
+from app_private.access_invitations as invitation
+join app_private.initial_owner_capabilities as capability
+  on capability.organization_id = invitation.organization_id
+ and capability.property_id = invitation.property_id
+ and capability.invitation_id = invitation.id
+where invitation.id = :'owner_access_invitation_id'::uuid
+  and invitation.invitation_kind = 'initial_owner'
+  and invitation.invitation_status = 'pending'
+  and invitation.delivery_status = 'awaiting_delivery'
+  and invitation.auth_user_id is null
+  and invitation.recipient_email = app_private.normalize_access_email(:'owner_email')
+  and invitation.recipient_email_fingerprint = app_private.access_email_fingerprint(:'owner_email')
+  and invitation.expires_at = :'owner_access_invitation_expires_at'::timestamptz
+  and invitation.expires_at > statement_timestamp()
+  and invitation.expires_at <= invitation.created_at + interval '31 minutes'
+  and capability.capability_status = 'invitation_issued'
+  and capability.authorized_at is not null
+  and capability.authorization_expires_at = invitation.expires_at
+  and capability.authorized_email_fingerprint = invitation.recipient_email_fingerprint
+  and capability.authorization_request_id = :'request_id'::uuid
+\gset owner_postcondition_
+
+\if :{?owner_postcondition_verified_invitation_id}
+\else
+  \echo 'Initial-owner authorization postcondition failed; rolling back.'
+  rollback;
+  select 1 / 0 as operation_aborted;
+\endif
+
+commit;
+
+-- Redacted handoff: no email, fingerprint, token, or credential is printed.
+select
+  :'owner_access_invitation_id'::uuid as invitation_id,
+  :'owner_access_invitation_status'::text as invitation_status,
+  :'owner_access_invitation_expires_at'::timestamptz as invitation_expires_at;

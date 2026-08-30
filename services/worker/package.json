@@ -1,0 +1,10 @@
+{
+  "name": "@avenix/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Non-runnable durable-worker boundary contracts for Project Avenix.",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

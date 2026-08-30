@@ -1,0 +1,90 @@
+-- FUTURE REVIEWED OPERATION. Suspends or terminally revokes one operator
+-- without deleting its principal, receipts, or lifecycle evidence.
+\set ON_ERROR_STOP on
+
+\if :{?operator_user_id}
+\else
+  \echo 'operator_user_id is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?disable_action}
+\else
+  \echo 'disable_action is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?disable_reason_code}
+\else
+  \echo 'disable_reason_code is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?request_id}
+\else
+  \echo 'request_id is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?expected_environment_kind}
+\else
+  \echo 'expected_environment_kind is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?authority_reference}
+\else
+  \echo 'authority_reference is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?independent_review_reference}
+\else
+  \echo 'independent_review_reference is required'
+  select 1 / 0 as operation_aborted;
+\endif
+
+begin;
+set local statement_timeout = '20s';
+set local lock_timeout = '5s';
+set local search_path = '';
+
+select *
+from app_private.disable_control_operator(
+  :'request_id'::uuid,
+  :'operator_user_id'::uuid,
+  :'disable_action',
+  :'disable_reason_code',
+  :'expected_environment_kind',
+  :'authority_reference',
+  :'independent_review_reference'
+) as result
+\gset disable_result_
+
+\unset authority_reference
+\unset independent_review_reference
+
+\unset disable_postcondition_user_id
+select principal.user_id
+from app_private.control_operator_principals as principal
+where principal.user_id = :'operator_user_id'::uuid
+  and principal.principal_status = :'disable_result_principal_status'
+  and principal.principal_status in ('suspended', 'revoked')
+  and exists (
+    select 1
+    from app_private.control_operator_admin_events as event
+    where event.request_id = :'request_id'::uuid
+      and event.target_user_id = principal.user_id
+      and event.resulting_status = principal.principal_status
+  )
+\gset disable_postcondition_
+
+\if :{?disable_postcondition_user_id}
+\else
+  \echo 'Disable/revoke postcondition failed; rolling back'
+  rollback;
+  select 1 / 0 as operation_aborted;
+\endif
+
+commit;
+
+select
+  :'disable_result_operator_user_id'::uuid as operator_user_id,
+  :'disable_result_operator_role'::text as operator_role,
+  :'disable_result_principal_status'::text as principal_status,
+  :'disable_result_principal_expires_at'::timestamptz as principal_expires_at,
+  :'disable_result_operation_result'::text as operation_result;

@@ -1,0 +1,36 @@
+packages:
+  # Mobile remains on disk but is intentionally outside the active install/check
+  # graph until the web release gates are met.
+  - "apps/web"
+  - "apps/control"
+  - "apps/Landing"
+  - "services/*"
+  - "packages/*"
+
+# Reduce exposure to just-published dependency compromises. An explicit reviewed
+# exception can be added when an emergency security patch is newer than one day.
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
+minimumReleaseAgeIgnoreMissingTime: false
+
+# Refuse dependency resolutions that weaken registry provenance, and do not
+# trust a lockfile alone when resolving install-time trust metadata.
+trustPolicy: no-downgrade
+trustLockfile: false
+blockExoticSubdeps: true
+
+# Fail closed on unreviewed dependency lifecycle scripts. Each package that
+# genuinely needs an install script must be audited and explicitly approved.
+strictDepBuilds: true
+allowBuilds:
+  # Next.js resolves sharp 0.34.5 for production image support. This exact
+  # signed release's install check only verifies the prebuilt libvips binding;
+  # all future sharp versions remain denied until separately reviewed.
+  "sharp@0.34.5": true
+
+engineStrict: true
+savePrefix: ""
+strictPeerDependencies: true
+preferWorkspacePackages: true
+verifyStoreIntegrity: true
+strictStorePkgContentCheck: true

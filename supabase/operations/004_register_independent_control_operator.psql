@@ -1,0 +1,120 @@
+-- FUTURE REVIEWED OPERATION for one existing reviewer or executor Auth UUID.
+-- The founder/requester UUID must never be supplied here.
+\set ON_ERROR_STOP on
+
+\if :{?operator_user_id}
+\else
+  \echo 'operator_user_id is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?operator_role}
+\else
+  \echo 'operator_role is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?request_id}
+\else
+  \echo 'request_id is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?expected_environment_kind}
+\else
+  \echo 'expected_environment_kind is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?authority_reference}
+\else
+  \echo 'authority_reference is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?independent_review_reference}
+\else
+  \echo 'independent_review_reference is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?principal_expires_at}
+\else
+  \echo 'principal_expires_at is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?totp_factor_id}
+\else
+  \echo 'totp_factor_id is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?totp_challenge_id}
+\else
+  \echo 'totp_challenge_id is required'
+  select 1 / 0 as operation_aborted;
+\endif
+
+begin;
+set local statement_timeout = '20s';
+set local lock_timeout = '5s';
+set local search_path = '';
+
+do $validate_role$
+begin
+  if :'operator_role' not in ('reviewer', 'executor') then
+    raise exception using errcode = '22023', message = 'Only reviewer or executor is allowed';
+  end if;
+end;
+$validate_role$;
+
+select *
+from app_private.register_control_operator(
+  :'request_id'::uuid,
+  :'operator_user_id'::uuid,
+  :'operator_role',
+  :'expected_environment_kind',
+  :'authority_reference',
+  :'independent_review_reference',
+  :'principal_expires_at'::timestamptz,
+  :'totp_factor_id'::uuid,
+  :'totp_challenge_id'::uuid
+) as result
+\gset operator_result_
+
+\unset totp_factor_id
+\unset totp_challenge_id
+\unset authority_reference
+\unset independent_review_reference
+
+\unset operator_postcondition_user_id
+select principal.user_id
+from app_private.control_operator_principals as principal
+where principal.user_id = :'operator_user_id'::uuid
+  and principal.operator_role = :'operator_role'
+  and principal.principal_status = 'active'
+  and principal.expires_at = :'operator_result_principal_expires_at'::timestamptz
+  and not exists (
+    select 1
+    from public.organization_memberships as membership
+    where membership.user_id = principal.user_id
+  )
+  and exists (
+    select 1
+    from app_private.control_operator_admin_events as event
+    where event.request_id = :'request_id'::uuid
+      and event.target_user_id = principal.user_id
+      and event.target_operator_role = :'operator_role'
+      and event.event_type in ('provisioned', 'renewed')
+  )
+\gset operator_postcondition_
+
+\if :{?operator_postcondition_user_id}
+\else
+  \echo 'Independent operator postcondition failed; rolling back'
+  rollback;
+  select 1 / 0 as operation_aborted;
+\endif
+
+commit;
+
+select
+  :'operator_result_operator_user_id'::uuid as operator_user_id,
+  :'operator_result_operator_role'::text as operator_role,
+  :'operator_result_principal_status'::text as principal_status,
+  :'operator_result_principal_expires_at'::timestamptz as principal_expires_at,
+  :'operator_result_operation_result'::text as operation_result;
+

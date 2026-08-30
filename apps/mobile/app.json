@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "Avenix Mobile Prototype",
+    "slug": "avenix-mobile-prototype",
+    "version": "0.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

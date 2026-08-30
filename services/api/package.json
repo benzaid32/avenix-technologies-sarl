@@ -1,0 +1,10 @@
+{
+  "name": "@avenix/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Non-runnable API/BFF boundary contracts for Project Avenix.",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

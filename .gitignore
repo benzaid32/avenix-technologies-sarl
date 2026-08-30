@@ -1,0 +1,55 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.npm-cache/
+
+# Builds and caches
+.next/
+.vercel/
+dist/
+build/
+coverage/
+.turbo/
+.cache/
+*.tsbuildinfo
+.freebuff/
+.tmp/
+supabase/.temp/
+
+# Expo / React Native
+.expo/
+.expo-shared/
+web-build/
+android/
+ios/
+*.jks
+*.keystore
+*.mobileprovision
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Logs and diagnostics
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Editors and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Local test artifacts
+playwright-report/
+test-results/
+screenshots/local/

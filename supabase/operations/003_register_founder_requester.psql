@@ -1,0 +1,150 @@
+-- FUTURE PRODUCTION OPERATION. NOT AUTHORIZATION TO RUN.
+-- Resolves one protected, exact normalized Auth email to UUID, then provisions
+-- only the requester role. It never creates an Auth user or prints the email.
+\set ON_ERROR_STOP on
+\set QUIET 1
+
+\if :{?founder_email}
+\else
+  \echo 'founder_email is required through the approved protected input channel'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?request_id}
+\else
+  \echo 'request_id is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?authority_reference}
+\else
+  \echo 'authority_reference is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?independent_review_reference}
+\else
+  \echo 'independent_review_reference is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?principal_expires_at}
+\else
+  \echo 'principal_expires_at is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?totp_factor_id}
+\else
+  \echo 'totp_factor_id is required'
+  select 1 / 0 as operation_aborted;
+\endif
+\if :{?totp_challenge_id}
+\else
+  \echo 'totp_challenge_id is required'
+  select 1 / 0 as operation_aborted;
+\endif
+
+begin;
+set local statement_timeout = '20s';
+set local lock_timeout = '5s';
+set local search_path = '';
+
+\unset founder_user_id
+select auth_user.id as user_id
+from auth.users as auth_user
+where :'founder_email' = lower(btrim(:'founder_email'))
+  and :'founder_email' ~ '^[^@[:space:][:cntrl:]]+@[^@[:space:][:cntrl:]]+\.[^@[:space:][:cntrl:]]+$'
+  and auth_user.email = :'founder_email'
+  and auth_user.email = lower(btrim(auth_user.email))
+  and auth_user.deleted_at is null
+  and not coalesce(auth_user.is_anonymous, false)
+  and (
+    auth_user.banned_until is null
+    or auth_user.banned_until <= statement_timestamp()
+  )
+  and auth_user.aud = 'authenticated'
+  and auth_user.role = 'authenticated'
+\gset founder_
+
+\unset founder_email
+
+\if :{?founder_user_id}
+\else
+  \echo 'Exactly one eligible existing Auth identity was not resolved; rolling back'
+  rollback;
+  select 1 / 0 as operation_aborted;
+\endif
+
+select
+  result.operator_user_id,
+  result.operator_role,
+  result.principal_status,
+  result.principal_expires_at,
+  result.operation_result
+from app_private.register_control_operator(
+  :'request_id'::uuid,
+  :'founder_user_id'::uuid,
+  'requester',
+  'production',
+  :'authority_reference',
+  :'independent_review_reference',
+  :'principal_expires_at'::timestamptz,
+  :'totp_factor_id'::uuid,
+  :'totp_challenge_id'::uuid
+) as result
+\gset founder_result_
+
+\unset totp_factor_id
+\unset totp_challenge_id
+\unset authority_reference
+\unset independent_review_reference
+
+\unset founder_postcondition_user_id
+select principal.user_id
+from app_private.control_operator_principals as principal
+where principal.user_id = :'founder_user_id'::uuid
+  and principal.operator_role = 'requester'
+  and principal.principal_status = 'active'
+  and principal.expires_at = :'founder_result_principal_expires_at'::timestamptz
+  and not exists (
+    select 1
+    from public.organization_memberships as membership
+    where membership.user_id = principal.user_id
+  )
+  and not exists (
+    select 1
+    from app_private.control_operator_principals as other_principal
+    where other_principal.operator_role in ('reviewer', 'executor')
+      and other_principal.principal_status in ('active', 'suspended')
+  )
+  and exists (
+    select 1
+    from app_private.control_operator_admin_events as event
+    where event.request_id = :'request_id'::uuid
+      and event.target_user_id = principal.user_id
+      and event.target_operator_role = 'requester'
+      and event.event_type in ('provisioned', 'renewed')
+  )
+\gset founder_postcondition_
+
+\if :{?founder_postcondition_user_id}
+\else
+  \echo 'Founder requester postcondition failed; rolling back'
+  rollback;
+  select 1 / 0 as operation_aborted;
+\endif
+
+commit;
+\set QUIET 0
+
+select
+  :'founder_result_operator_user_id'::uuid as operator_user_id,
+  :'founder_result_operator_role'::text as operator_role,
+  :'founder_result_principal_status'::text as principal_status,
+  :'founder_result_principal_expires_at'::timestamptz as principal_expires_at,
+  :'founder_result_operation_result'::text as operation_result;
+
+\unset founder_user_id
+\unset founder_postcondition_user_id
+\unset founder_result_operator_user_id
+\unset founder_result_operator_role
+\unset founder_result_principal_status
+\unset founder_result_principal_expires_at
+\unset founder_result_operation_result
+

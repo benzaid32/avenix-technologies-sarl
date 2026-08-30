@@ -1,0 +1,38 @@
+{
+  "name": "@avenix/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Web onboarding workspace for Riad Tifawt.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "biome ci src tests tests-e2e scripts next.config.ts playwright.config.ts",
+    "ops:deliver-approved-invitation": "node --env-file-if-exists=.env.local scripts/deliver-approved-invitation.mjs",
+    "ops:sweep-access-maintenance": "node --env-file-if-exists=.env.local scripts/sweep-access-maintenance.mjs",
+    "pretest:e2e": "next build",
+    "test": "node --test",
+    "test:e2e": "node scripts/run-e2e.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=24.11.0 <25"
+  },
+  "dependencies": {
+    "@supabase/ssr": "0.12.4",
+    "@supabase/supabase-js": "2.112.3",
+    "lucide-react": "1.27.0",
+    "next": "16.3.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.8",
+    "@playwright/test": "1.62.1",
+    "@types/node": "24.13.3",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "typescript": "6.0.3"
+  }
+}

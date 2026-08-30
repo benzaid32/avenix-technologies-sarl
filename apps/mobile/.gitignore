@@ -1,0 +1,11 @@
+.expo/
+.expo-shared/
+dist/
+web-build/
+*.jks
+*.keystore
+*.mobileprovision
+*.p8
+*.p12
+*.pem
+
